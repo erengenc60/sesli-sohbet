@@ -64,7 +64,9 @@
   .u-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
   .u-name small { color: var(--dim); margin-left: 4px; }
   .u-icons { font-size: 13px; opacity: .85; }
-  .vol { width: 70px; accent-color: var(--accent); }
+  .vol { flex: 0 1 64px; min-width: 36px; width: 64px; accent-color: var(--accent); }
+  .u-name { min-width: 54px; }
+  .user { gap: 8px; }
 
   /* Ses paneli (masaüstü: kenar çubuğunun altında) */
   #voicebar { border-top: 1px solid var(--line); padding: 12px; background: var(--bg2); }
@@ -103,6 +105,32 @@
 
   #tabs { display: none; }
 
+  /* Kanal oluştur */
+  .new-ch { border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px; color: var(--dim); font-weight: 600; font-size: 14px; text-align: center; }
+  .new-ch:hover { border-color: var(--accent); color: var(--accent2); }
+  .new-ch-form { display: flex; gap: 6px; }
+  .new-ch-form input { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; outline: none; }
+  .new-ch-form button { background: var(--accent); border-radius: 12px; padding: 0 14px; font-weight: 600; }
+
+  /* Ping ve ekran paylaşımı rozetleri */
+  .u-ping { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .u-ping.good { color: var(--green); } .u-ping.ok { color: #f5c542; } .u-ping.bad { color: var(--red); }
+  .watch { font-size: 12px; font-weight: 600; background: var(--accent); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+  .watch.live { background: var(--red); }
+
+  /* İzleme ekranı */
+  #stage { display: none; background: #000; border-bottom: 1px solid var(--line); position: relative; }
+  #stage.show { display: block; }
+  #stage video { width: 100%; max-height: 52vh; display: block; background: #000; }
+  .stage-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(#000c, transparent); }
+  .stage-bar span { flex: 1; font-size: 14px; font-weight: 600; }
+  .stage-bar span::before { content: "● CANLI"; color: var(--red); font-size: 11px; margin-right: 8px; }
+  .stage-bar button { background: #fff2; border-radius: 8px; padding: 6px 10px; font-size: 13px; backdrop-filter: blur(6px); }
+
+  /* Yazıyor göstergesi ve linkler */
+  #typingLine { height: 18px; padding: 0 20px; font-size: 12px; color: var(--dim); font-style: italic; }
+  .bubble a { color: inherit; text-decoration: underline; }
+
   /* Ayarlar penceresi */
   #settings { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
   #settings.show { display: flex; }
@@ -133,6 +161,11 @@
     .badge.show { display: grid; }
     #channels, #messages { grid-row: 3; min-height: 0; }
     #chatform { grid-row: 4; }
+    #typingLine { display: none; }
+    #shareBtn { display: none; }
+    #stage { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; }
+    #stage.show { display: flex; }
+    #stage video { max-height: 100%; }
     #voicebar { grid-row: 4; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
     body.tab-channels #messages, body.tab-channels #chatform { display: none; }
     body.tab-chat #channels, body.tab-chat #voicebar { display: none; }
@@ -174,6 +207,7 @@
         <button class="ctl" id="muteBtn" title="Mikrofon">🎤<small>Mikrofon</small></button>
         <button class="ctl" id="deafBtn" title="Hoparlör">🎧<small>Hoparlör</small></button>
         <button class="ctl" id="pttToggle" title="Bas-konuş modu (masaüstünde V tuşu)">✋<small>Bas-konuş</small></button>
+        <button class="ctl" id="shareBtn" title="Ekranını paylaş">🖥️<small>Paylaş</small></button>
         <button class="ctl" id="settingsBtn" title="Ses ayarları">⚙️<small>Ayarlar</small></button>
         <button class="ctl leave" id="leaveBtn" title="Kanaldan çık">📴<small>Çık</small></button>
       </div>
@@ -188,7 +222,12 @@
 
   <main id="main">
     <div class="top main-top"><h2 id="chatTitle"># —</h2></div>
+    <div id="stage">
+      <div class="stage-bar"><span id="stageTitle"></span><button id="fsBtn">⛶ Tam ekran</button><button id="stageClose">✕</button></div>
+      <video id="stageVideo" autoplay playsinline muted></video>
+    </div>
     <div id="messages"><div class="empty"><div>💬</div>Bir kanala katıl ve yazışmaya başla</div></div>
+    <div id="typingLine"></div>
     <form id="chatform">
       <input type="text" id="chatInput" placeholder="Mesaj yaz..." autocomplete="off" enterkeyhint="send">
       <button class="send" aria-label="Gönder">➤</button>
@@ -255,7 +294,13 @@ async function setupAudio() {
 }
 let muted = false, deaf = false, ptt = false, pttHeld = false;
 let state = { channels: [], users: [] };
-let unread = 0;
+let unread = 0, titleUnread = 0;
+let screenStream = null;            // benim paylaştığım ekran
+const screenPeers = new Map();      // izleyici id -> pc (ben paylaşıyorum)
+let watching = null;                // { id, pc, pending } (ben izliyorum)
+const pings = new Map();            // id -> ms
+const typers = new Map();           // id -> { name, until }
+const sendStatus = () => post({ type: "status", muted, deaf, sharing: !!screenStream });
 const peers = new Map();     // id -> { pc, audio, pending: [] }
 const analysers = new Map(); // id -> AnalyserNode
 const volumes = new Map();   // id -> 0..1
@@ -309,29 +354,46 @@ async function onServer(m) {
       analysers.set(myId, null);
       if (myChannel) { const ch = myChannel; myChannel = null; post({ type: "join", channel: ch }); }
       else post({ type: "join", channel: "Genel" });
-      post({ type: "status", muted, deaf });
+      sendStatus();
       break;
     case "state":
       playJoinLeaveSound(state, m);
+      for (const u of m.users) {
+        const before = state.users.find((x) => x.id === u.id);
+        if (u.sharing && !before?.sharing && u.channel === myChannel && u.id !== myId) sys(u.name + " ekran paylaşmaya başladı. İzlemek için adının yanındaki 📺'a tıkla");
+      }
       state = m;
       render();
       break;
     case "joined":
       closeAllPeers();
       myChannel = m.channel;
+      stopShare(); stopWatching();
       $("messages").innerHTML = "";
+      for (const h of m.history || []) addMsg(h.from, h.text, h.time, h.fromId === myId);
       sys(m.channel + " kanalına katıldın");
       for (const id of m.members) createPeer(id, true);
       render();
       break;
     case "peer-leave":
       closePeer(m.id);
+      screenPeers.get(m.id)?.close(); screenPeers.delete(m.id);
+      if (watching?.id === m.id) stopWatching(true);
+      break;
+    case "typing":
+      typers.set(m.id, { name: m.name, until: Date.now() + 3000 });
+      renderTyping();
       break;
     case "signal":
       onSignal(m.from, m.data);
       break;
     case "chat":
+      typers.delete(m.fromId); renderTyping();
       addMsg(m.from, m.text, m.time, m.fromId === myId);
+      if (m.fromId !== myId && document.hidden) {
+        titleUnread++; document.title = `(${titleUnread}) Sesli Sohbet`;
+        if (!deaf) beep(880, 1175);
+      }
       if (document.body.classList.contains("tab-channels") && m.fromId !== myId) {
         unread++; $("badge").textContent = unread; $("badge").classList.add("show");
       }
@@ -371,6 +433,7 @@ function createPeer(id, initiator) {
 }
 
 async function onSignal(from, data) {
+  if (data.kind) return onScreenSignal(from, data);
   let peer = peers.get(from);
   if (data.sdp) {
     if (data.sdp.type === "offer") {
@@ -400,6 +463,142 @@ function closePeer(id) {
   analysers.delete(id);
 }
 function closeAllPeers() { for (const id of [...peers.keys()]) closePeer(id); }
+
+// ---------- Ekran paylaşımı ----------
+// İzleyen kişi istek gönderir, paylaşan kişi sadece izleyenlere görüntü yollar (internet kotası boşa gitmez)
+if (!navigator.mediaDevices?.getDisplayMedia) $("shareBtn").style.display = "none";
+$("shareBtn").onclick = async () => {
+  if (screenStream) return stopShare();
+  if (!myChannel) return sys("Önce bir kanala katıl");
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+  } catch { return; }
+  screenStream.getVideoTracks()[0].onended = stopShare;
+  $("shareBtn").classList.add("on");
+  $("shareBtn").innerHTML = "⏹️<small>Durdur</small>";
+  sendStatus();
+};
+function stopShare() {
+  if (!screenStream) return;
+  screenStream.getTracks().forEach((t) => t.stop());
+  screenStream = null;
+  for (const [id, pc] of screenPeers) { pc.close(); post({ type: "signal", to: id, data: { kind: "stop" } }); }
+  screenPeers.clear();
+  $("shareBtn").classList.remove("on");
+  $("shareBtn").innerHTML = "🖥️<small>Paylaş</small>";
+  sendStatus();
+}
+function screenPc(to, dir) {
+  const pc = new RTCPeerConnection(ICE);
+  pc.onicecandidate = (e) => e.candidate && post({ type: "signal", to, data: { kind: dir, candidate: e.candidate } });
+  return pc;
+}
+async function startWatching(id) {
+  if (watching?.id === id) return showStage(true);
+  stopWatching();
+  watching = { id, pc: null, pending: [] };
+  const u = state.users.find((x) => x.id === id);
+  $("stageTitle").textContent = (u?.name || "") + " ekranı";
+  showStage(true);
+  render();
+  post({ type: "signal", to: id, data: { kind: "request" } });
+}
+function stopWatching(ended) {
+  if (!watching) return;
+  watching.pc?.close();
+  post({ type: "signal", to: watching.id, data: { kind: "unrequest" } });
+  if (ended) sys("Ekran paylaşımı bitti");
+  watching = null;
+  $("stageVideo").srcObject = null;
+  showStage(false);
+  render();
+}
+function showStage(v) { $("stage").classList.toggle("show", v); }
+$("stageClose").onclick = () => stopWatching();
+$("fsBtn").onclick = () => {
+  const v = $("stageVideo");
+  if (document.fullscreenElement) document.exitFullscreen();
+  else (v.requestFullscreen || v.webkitEnterFullscreen)?.call(v);
+};
+
+async function onScreenSignal(from, data) {
+  switch (data.kind) {
+    case "request": { // biri beni izlemek istiyor
+      if (!screenStream) return post({ type: "signal", to: from, data: { kind: "stop" } });
+      screenPeers.get(from)?.close();
+      const pc = screenPc(from, "toViewer");
+      screenPeers.set(from, pc);
+      screenStream.getTracks().forEach((t) => pc.addTrack(t, screenStream));
+      await pc.setLocalDescription(await pc.createOffer());
+      post({ type: "signal", to: from, data: { kind: "toViewer", sdp: pc.localDescription } });
+      break;
+    }
+    case "unrequest":
+      screenPeers.get(from)?.close(); screenPeers.delete(from);
+      break;
+    case "toViewer": { // paylaşan kişiden gelen görüntü bağlantısı
+      if (watching?.id !== from) return;
+      if (data.sdp) {
+        const pc = (watching.pc = screenPc(from, "toSharer"));
+        pc.ontrack = (e) => { $("stageVideo").srcObject = e.streams[0]; $("stageVideo").play().catch(() => {}); };
+        await pc.setRemoteDescription(data.sdp);
+        for (const c of watching.pending) await pc.addIceCandidate(c).catch(() => {});
+        await pc.setLocalDescription(await pc.createAnswer());
+        post({ type: "signal", to: from, data: { kind: "toSharer", sdp: pc.localDescription } });
+      } else if (data.candidate) {
+        if (watching.pc?.remoteDescription) watching.pc.addIceCandidate(data.candidate).catch(() => {});
+        else watching.pending.push(data.candidate);
+      }
+      break;
+    }
+    case "toSharer": { // izleyiciden gelen cevap
+      const pc = screenPeers.get(from);
+      if (!pc) return;
+      if (data.sdp) await pc.setRemoteDescription(data.sdp);
+      else if (data.candidate) pc.addIceCandidate(data.candidate).catch(() => {});
+      break;
+    }
+    case "stop":
+      if (watching?.id === from) stopWatching(true);
+      break;
+  }
+}
+
+// ---------- Bağlantı kalitesi (ping) ----------
+setInterval(async () => {
+  for (const [id, p] of peers) {
+    try {
+      const stats = await p.pc.getStats();
+      stats.forEach((r) => {
+        if (r.type === "candidate-pair" && r.nominated && r.currentRoundTripTime != null) pings.set(id, Math.round(r.currentRoundTripTime * 1000));
+      });
+    } catch {}
+  }
+  updatePings();
+}, 2000);
+function updatePings() {
+  document.querySelectorAll(".u-ping").forEach((el) => {
+    const ms = pings.get(el.dataset.id);
+    el.textContent = ms == null ? "" : ms + " ms";
+    el.className = "u-ping " + (ms == null ? "" : ms < 80 ? "good" : ms < 180 ? "ok" : "bad");
+  });
+}
+
+// ---------- Yazıyor... ----------
+let lastTyping = 0;
+$("chatInput").addEventListener("input", () => {
+  if (myChannel && Date.now() - lastTyping > 2000) { lastTyping = Date.now(); post({ type: "typing" }); }
+});
+function renderTyping() {
+  const now = Date.now();
+  for (const [id, t] of typers) if (t.until < now) typers.delete(id);
+  const names = [...typers.values()].map((t) => t.name);
+  $("typingLine").textContent = names.length === 0 ? "" : names.length === 1 ? names[0] + " yazıyor..." : names.join(", ") + " yazıyor...";
+}
+setInterval(renderTyping, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { titleUnread = 0; document.title = "Sesli Sohbet"; }
+});
 
 // ---------- Mikrofon seçimi ----------
 async function openMic(deviceId) {
@@ -457,15 +656,16 @@ function updateButtons() {
   $("pttToggle").classList.toggle("active", ptt);
   $("voicebar").classList.toggle("ptt-mode", ptt);
 }
-$("muteBtn").onclick = () => { muted = !muted; applyMic(); updateButtons(); post({ type: "status", muted, deaf }); };
+$("muteBtn").onclick = () => { muted = !muted; applyMic(); updateButtons(); sendStatus(); };
 $("deafBtn").onclick = () => {
   deaf = !deaf;
   for (const p of peers.values()) p.audio.muted = deaf;
-  applyMic(); updateButtons(); post({ type: "status", muted, deaf });
+  applyMic(); updateButtons(); sendStatus();
 };
 $("pttToggle").onclick = () => { ptt = !ptt; pttHeld = false; applyMic(); updateButtons(); };
 $("leaveBtn").onclick = () => {
   if (!myChannel) return;
+  stopShare(); stopWatching();
   closeAllPeers(); myChannel = null;
   post({ type: "leave" });
   render();
@@ -545,10 +745,19 @@ function render() {
       const el = document.createElement("div");
       el.className = "user";
       el.dataset.id = u.id;
-      const icons = (u.muted ? "🔇" : "") + (u.deaf ? "🔕" : "");
+      const icons = (u.muted ? "🔇" : "") + (u.deaf ? "🔕" : "") + (u.sharing && u.id === myId ? "🖥️" : "");
       el.innerHTML = avatar(u.name) +
         `<span class="u-name">${esc(u.name)}${u.id === myId ? "<small>(sen)</small>" : ""}</span>` +
-        `<span class="u-icons">${icons}</span>`;
+        `<span class="u-icons">${icons}</span>` +
+        (u.id !== myId && mine ? `<span class="u-ping" data-id="${u.id}"></span>` : "");
+      if (u.sharing && u.id !== myId && mine) {
+        const w = document.createElement("button");
+        const live = watching?.id === u.id;
+        w.className = "watch" + (live ? " live" : "");
+        w.textContent = live ? "İzleniyor" : "📺 İzle";
+        w.onclick = () => (live ? showStage(true) : startWatching(u.id));
+        el.appendChild(w);
+      }
       if (u.id !== myId && mine) {
         const s = document.createElement("input");
         s.type = "range"; s.min = 0; s.max = 1; s.step = 0.05; s.className = "vol";
@@ -562,6 +771,19 @@ function render() {
     card.appendChild(list);
     box.appendChild(card);
   }
+  // Yeni kanal oluştur
+  const nb = document.createElement("button");
+  nb.className = "new-ch"; nb.textContent = "＋ Kanal oluştur";
+  nb.onclick = () => {
+    const f = document.createElement("form");
+    f.className = "new-ch-form";
+    f.innerHTML = `<input maxlength="24" placeholder="Kanal adı"><button>Oluştur</button>`;
+    f.onsubmit = (e) => { e.preventDefault(); const v = f.querySelector("input").value.trim(); if (v) post({ type: "create", name: v }); f.replaceWith(nb); };
+    nb.replaceWith(f);
+    f.querySelector("input").focus();
+  };
+  box.appendChild(nb);
+  updatePings();
   $("onlineCount").textContent = state.users.length + " çevrimiçi";
   $("chatTitle").textContent = myChannel ? "# " + myChannel : "Kanala bağlı değil";
   $("vbStatus").classList.toggle("off", !myChannel);
@@ -581,7 +803,14 @@ function addMsg(from, text, time, own) {
   d.className = "msg" + (own ? " own" : "");
   const t = new Date(time).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
   d.innerHTML = avatar(from) + `<div class="bubble"><div class="meta"><b>${esc(from)}</b>${t}</div></div>`;
-  d.querySelector(".bubble").appendChild(document.createTextNode(text));
+  const bubble = d.querySelector(".bubble");
+  for (const part of text.split(/(https?:\/\/[^\s]+)/g)) {
+    if (/^https?:\/\//.test(part)) {
+      const a = document.createElement("a");
+      a.href = part; a.textContent = part; a.target = "_blank"; a.rel = "noopener noreferrer";
+      bubble.appendChild(a);
+    } else if (part) bubble.appendChild(document.createTextNode(part));
+  }
   $("messages").appendChild(d); scrollChat();
 }
 $("chatform").onsubmit = (e) => {

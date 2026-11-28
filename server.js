@@ -6,9 +6,12 @@ const path = require("path");
 const os = require("os");
 
 const PORT = process.env.PORT || 3000;
-const CHANNELS = ["Genel", "Oyun", "Müzik", "AFK"];
+const DEFAULT_CHANNELS = ["Genel", "Oyun", "Müzik", "AFK"];
+const channels = [...DEFAULT_CHANNELS]; // kullanıcıların açtığı kanallar da buraya eklenir
+const history = new Map(); // kanal -> son mesajlar
+const HISTORY_LIMIT = 50;
 
-const clients = new Map(); // id -> { id, name, channel, muted, deaf, res }
+const clients = new Map(); // id -> { id, name, channel, muted, deaf, sharing, res }
 let nextId = 1;
 
 function send(client, type, data) {
@@ -21,9 +24,9 @@ function broadcast(type, data) {
 
 function stateSnapshot() {
   return {
-    channels: CHANNELS,
-    users: [...clients.values()].map(({ id, name, channel, muted, deaf }) => ({
-      id, name, channel, muted, deaf,
+    channels,
+    users: [...clients.values()].map(({ id, name, channel, muted, deaf, sharing }) => ({
+      id, name, channel, muted, deaf, sharing,
     })),
   };
 }
@@ -36,25 +39,44 @@ function leaveChannel(client) {
   if (!client.channel) return;
   const old = client.channel;
   client.channel = null;
+  client.sharing = false;
+  let left = 0;
   for (const c of clients.values()) {
-    if (c.channel === old) send(c, "peer-leave", { id: client.id });
+    if (c.channel === old) { send(c, "peer-leave", { id: client.id }); left++; }
+  }
+  // Kullanıcının açtığı kanal boşalınca silinir
+  if (left === 0 && !DEFAULT_CHANNELS.includes(old)) {
+    channels.splice(channels.indexOf(old), 1);
+    history.delete(old);
   }
 }
 
 function handleMessage(client, msg) {
   switch (msg.type) {
     case "join": {
-      if (!CHANNELS.includes(msg.channel) || msg.channel === client.channel) return;
+      if (!channels.includes(msg.channel) || msg.channel === client.channel) return;
       leaveChannel(client);
       const members = [...clients.values()]
         .filter((c) => c.channel === msg.channel)
         .map((c) => c.id);
       client.channel = msg.channel;
       // Yeni gelen kişi, kanaldaki herkese bağlantı teklifi gönderir
-      send(client, "joined", { channel: msg.channel, members });
+      send(client, "joined", { channel: msg.channel, members, history: history.get(msg.channel) || [] });
       broadcastState();
       break;
     }
+    case "create": {
+      const name = String(msg.name || "").replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!name || channels.length >= 20) return;
+      if (!channels.some((c) => c.toLowerCase() === name.toLowerCase())) channels.push(name);
+      handleMessage(client, { type: "join", channel: channels.find((c) => c.toLowerCase() === name.toLowerCase()) });
+      break;
+    }
+    case "typing":
+      for (const c of clients.values()) {
+        if (c.channel === client.channel && c !== client) send(c, "typing", { id: client.id, name: client.name });
+      }
+      break;
     case "leave":
       leaveChannel(client);
       broadcastState();
@@ -67,16 +89,20 @@ function handleMessage(client, msg) {
     case "chat": {
       const text = String(msg.text || "").slice(0, 1000).trim();
       if (!text || !client.channel) return;
+      const m = { from: client.name, fromId: client.id, text, time: Date.now() };
+      const h = history.get(client.channel) || [];
+      h.push(m);
+      if (h.length > HISTORY_LIMIT) h.shift();
+      history.set(client.channel, h);
       for (const c of clients.values()) {
-        if (c.channel === client.channel) {
-          send(c, "chat", { from: client.name, fromId: client.id, text, time: Date.now() });
-        }
+        if (c.channel === client.channel) send(c, "chat", m);
       }
       break;
     }
     case "status":
       client.muted = !!msg.muted;
       client.deaf = !!msg.deaf;
+      client.sharing = !!msg.sharing;
       broadcastState();
       break;
   }
@@ -121,7 +147,7 @@ const handler = (req, res) => {
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     });
-    const client = { id: String(nextId++), name, channel: null, muted: false, deaf: false, res };
+    const client = { id: String(nextId++), name, channel: null, muted: false, deaf: false, sharing: false, res };
     clients.set(client.id, client);
     send(client, "welcome", { id: client.id });
     broadcastState();
