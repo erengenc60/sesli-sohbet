@@ -103,6 +103,23 @@
 
   #tabs { display: none; }
 
+  /* Ayarlar penceresi */
+  #settings { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  #settings.show { display: flex; }
+  .sheet { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 20px 60px #000a; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .sheet-head h3 { margin: 0; font-size: 18px; }
+  .sheet-head button { width: 34px; height: 34px; border-radius: 50%; background: var(--card2); }
+  .lbl { display: block; font-size: 13px; font-weight: 600; color: var(--dim); margin: 16px 0 8px; }
+  select.field { appearance: none; padding: 12px 14px; }
+  .hint { font-size: 12px; color: var(--dim); margin: 8px 0 0; }
+  .hint.tip { margin-top: 16px; padding: 10px 12px; background: var(--bg2); border-radius: 10px; color: var(--text); }
+  .meter { position: relative; height: 12px; background: var(--bg2); border-radius: 6px; overflow: hidden; }
+  #meterFill { height: 100%; width: 0; background: var(--dim); transition: width .05s; }
+  #meterFill.pass { background: var(--green); }
+  #meterMark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); }
+  #thRange { width: 100%; margin-top: 8px; accent-color: var(--accent); }
+
   /* ---------- Mobil ---------- */
   @media (max-width: 760px) {
     #app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
@@ -121,6 +138,7 @@
     body.tab-chat #channels, body.tab-chat #voicebar { display: none; }
     /* Sohbet sekmesindeyken de ses kontrolleri görünsün: küçük şerit */
     body.tab-chat #chatform { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .vb-buttons { gap: 6px; }
     .ctl { height: 56px; border-radius: 16px; font-size: 22px; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; }
     .ctl small { display: block; font-size: 10px; color: var(--dim); }
     .ctl.on small, .ctl.active small { color: #fff; }
@@ -156,6 +174,7 @@
         <button class="ctl" id="muteBtn" title="Mikrofon">🎤<small>Mikrofon</small></button>
         <button class="ctl" id="deafBtn" title="Hoparlör">🎧<small>Hoparlör</small></button>
         <button class="ctl" id="pttToggle" title="Bas-konuş modu (masaüstünde V tuşu)">✋<small>Bas-konuş</small></button>
+        <button class="ctl" id="settingsBtn" title="Ses ayarları">⚙️<small>Ayarlar</small></button>
         <button class="ctl leave" id="leaveBtn" title="Kanaldan çık">📴<small>Çık</small></button>
       </div>
       <button id="pttBtn">BASILI TUT VE KONUŞ</button>
@@ -177,6 +196,20 @@
   </main>
 </div>
 
+<div id="settings">
+  <div class="sheet">
+    <div class="sheet-head"><h3>Ses ayarları</h3><button id="closeSettings" aria-label="Kapat">✕</button></div>
+    <label class="lbl">Mikrofon</label>
+    <select id="micSelect" class="field"></select>
+    <p class="hint">"Stereo Karışımı" veya "Stereo Mix" seçme. Bunlar bilgisayardaki tüm sesi (oyunu da) gönderir.</p>
+    <label class="lbl">Ses eşiği</label>
+    <div class="meter"><div id="meterFill"></div><div id="meterMark"></div></div>
+    <input type="range" id="thRange" min="0" max="0.15" step="0.005">
+    <p class="hint">Konuşurken çubuk yeşile dönmeli, sustuğunda çizginin solunda kalmalı. Çizginin solundaki sesler gönderilmez.</p>
+    <p class="hint tip">🎧 Oyun sesinin gitmemesi için en etkili çözüm <b>kulaklık</b> kullanmak.</p>
+  </div>
+</div>
+
 <div id="audios" hidden></div>
 
 <script>
@@ -184,7 +217,42 @@ let ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 const $ = (id) => document.getElementById(id);
 
 let myId = null, myName = "", myChannel = null;
-let localStream = null, audioCtx = null;
+let localStream = null, rawStream = null, audioCtx = null; // rawStream: ölçüm, localStream: gönderilen kopya
+let micId = localStorage.getItem("ss-mic") || "";
+let threshold = +(localStorage.getItem("ss-th") ?? 0.02);
+let myLevel = 0, gateNode = null, micSource = null, micDest = null;
+
+// Ses eşiği: ses işleme iş parçacığında çalışır, pencere arka plandayken de durmaz
+const GATE_CODE = `
+class Gate extends AudioWorkletProcessor {
+  constructor() { super(); this.th = 0.02; this.hold = 0; this.g = 1; this.peak = 0; this.n = 0;
+    this.port.onmessage = (e) => (this.th = e.data); }
+  process(inputs, outputs) {
+    const i = inputs[0][0], o = outputs[0][0];
+    if (!i) return true;
+    let s = 0;
+    for (let k = 0; k < i.length; k++) s += i[k] * i[k];
+    const rms = Math.sqrt(s / i.length);
+    this.hold = rms > this.th ? sampleRate * 0.4 : Math.max(0, this.hold - i.length);
+    const target = this.hold > 0 ? 1 : 0;
+    for (let k = 0; k < i.length; k++) { this.g += (target - this.g) * 0.005; o[k] = i[k] * this.g; }
+    this.peak = Math.max(this.peak, rms);
+    if ((this.n += i.length) >= 2400) { this.port.postMessage(this.peak); this.peak = 0; this.n = 0; }
+    return true;
+  }
+}
+registerProcessor("gate", Gate);`;
+
+async function setupAudio() {
+  audioCtx = new AudioContext();
+  await audioCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([GATE_CODE], { type: "text/javascript" })));
+  gateNode = new AudioWorkletNode(audioCtx, "gate", { outputChannelCount: [1] });
+  gateNode.port.onmessage = (e) => { myLevel = e.data; updateMeter(); };
+  gateNode.port.postMessage(threshold);
+  micDest = audioCtx.createMediaStreamDestination();
+  gateNode.connect(micDest);
+  localStream = micDest.stream; // arkadaşlara giden, eşikten geçmiş ses
+}
 let muted = false, deaf = false, ptt = false, pttHeld = false;
 let state = { channels: [], users: [] };
 let unread = 0;
@@ -210,9 +278,8 @@ async function connect() {
   }
   $("connectBtn").textContent = "Bağlanıyor...";
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    await setupAudio();
+    await openMic(micId);
   } catch (e) {
     $("connectBtn").textContent = "Bağlan";
     $("loginErr").textContent = "Mikrofon açılamadı. Tarayıcıda mikrofon iznini ver ve tekrar dene.";
@@ -220,7 +287,6 @@ async function connect() {
   }
   try { ICE = { iceServers: await (await fetch("/ice")).json() }; } catch {}
   localStorage.setItem("ss-name", myName);
-  audioCtx = new AudioContext();
   applyMic();
 
   const es = new EventSource("/events?name=" + encodeURIComponent(myName));
@@ -240,7 +306,7 @@ async function onServer(m) {
     case "welcome":
       closeAllPeers();
       myId = m.id;
-      analysers.set(myId, makeAnalyser(localStream));
+      analysers.set(myId, null);
       if (myChannel) { const ch = myChannel; myChannel = null; post({ type: "join", channel: ch }); }
       else post({ type: "join", channel: "Genel" });
       post({ type: "status", muted, deaf });
@@ -335,6 +401,49 @@ function closePeer(id) {
 }
 function closeAllPeers() { for (const id of [...peers.keys()]) closePeer(id); }
 
+// ---------- Mikrofon seçimi ----------
+async function openMic(deviceId) {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (deviceId) audio.deviceId = { exact: deviceId };
+  let raw;
+  try { raw = await navigator.mediaDevices.getUserMedia({ audio }); }
+  catch (e) {
+    if (!deviceId) throw e;
+    delete audio.deviceId; raw = await navigator.mediaDevices.getUserMedia({ audio }); // kayıtlı mikrofon yoksa varsayılan
+  }
+  micSource?.disconnect();
+  rawStream?.getTracks().forEach((t) => t.stop());
+  rawStream = raw;
+  micSource = audioCtx.createMediaStreamSource(raw);
+  micSource.connect(gateNode);
+  applyMic();
+}
+
+async function openSettings() {
+  const sel = $("micSelect");
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+  const current = rawStream.getAudioTracks()[0]?.getSettings().deviceId;
+  sel.innerHTML = devices.map((d, i) =>
+    `<option value="${esc(d.deviceId)}" ${d.deviceId === current ? "selected" : ""}>${esc(d.label || "Mikrofon " + (i + 1))}</option>`).join("");
+  $("thRange").value = threshold;
+  $("settings").classList.add("show");
+}
+function updateMeter() {
+  if (!$("settings").classList.contains("show")) return;
+  const pct = (v) => Math.min(100, (v / 0.15) * 100) + "%";
+  $("meterFill").style.width = pct(myLevel);
+  $("meterFill").classList.toggle("pass", myLevel > threshold);
+  $("meterMark").style.left = pct(threshold);
+}
+$("settingsBtn").onclick = openSettings;
+$("closeSettings").onclick = () => $("settings").classList.remove("show");
+$("settings").onclick = (e) => e.target.id === "settings" && $("settings").classList.remove("show");
+$("micSelect").onchange = async (e) => {
+  micId = e.target.value; localStorage.setItem("ss-mic", micId);
+  await openMic(micId);
+};
+$("thRange").oninput = (e) => { threshold = +e.target.value; localStorage.setItem("ss-th", threshold); gateNode?.port.postMessage(threshold); };
+
 // ---------- Mikrofon / hoparlör ----------
 function applyMic() {
   const on = !muted && !deaf && (!ptt || pttHeld);
@@ -393,11 +502,11 @@ const buf = new Uint8Array(512);
 function speakingLoop() {
   if (audioCtx.state === "suspended") audioCtx.resume();
   for (const [id, a] of analysers) {
-    a.getByteTimeDomainData(buf);
+    if (a) a.getByteTimeDomainData(buf); else buf.fill(128);
     let sum = 0;
     for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
     let speaking = Math.sqrt(sum / buf.length) > 0.03;
-    if (id === myId) speaking = speaking && localStream.getAudioTracks()[0]?.enabled;
+    if (id === myId) speaking = myLevel > Math.max(threshold, 0.03) && localStream.getAudioTracks()[0]?.enabled;
     document.querySelectorAll(`.user[data-id="${id}"]`).forEach((el) => el.classList.toggle("speaking", speaking));
   }
   requestAnimationFrame(speakingLoop);
