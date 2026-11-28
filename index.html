@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0d0f14">
 <title>Sesli Sohbet</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   :root {
     --bg: #0d0f14; --bg2: #13161d; --card: #191d26; --card2: #20252f; --line: #2a303c;
@@ -98,7 +102,7 @@
   .msg.own .bubble { background: linear-gradient(135deg, var(--accent), #5b6cff); border-radius: 16px 16px 4px 16px; }
   .msg.own .meta, .msg.own .meta b { color: #ffffffcc; }
   .sys { align-self: center; font-size: 12px; color: var(--dim); background: var(--card); padding: 4px 12px; border-radius: 20px; }
-  #chatform { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+  #chatform { display: flex; gap: 4px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--bg); }
   #chatInput { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 11px 16px; outline: none; min-width: 0; }
   #chatInput:focus { border-color: var(--accent); }
   .send { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); font-size: 18px; flex: none; }
@@ -127,13 +131,52 @@
   .stage-bar span::before { content: "● CANLI"; color: var(--red); font-size: 11px; margin-right: 8px; }
   .stage-bar button { background: #fff2; border-radius: 8px; padding: 6px 10px; font-size: 13px; backdrop-filter: blur(6px); }
 
+  /* Kullanıcı menüsü, özel mesaj, resim, emoji, bildirim */
+  .user.other { cursor: pointer; }
+  .user.other:hover { background: #ffffff0a; }
+  .menu-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .menu-btns button { text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--card2); font-weight: 600; }
+  .menu-btns button:hover { background: var(--line); }
+  .menu-head { display: flex; align-items: center; gap: 12px; }
+  .menu-head .avatar { width: 44px; height: 44px; font-size: 18px; box-shadow: none; }
+  .menu-head h3 { margin: 0; font-size: 18px; }
+  .menu-head small { color: var(--dim); }
+  .vol-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .vol-row input { flex: 1; accent-color: var(--accent); }
+  .vol-row span { width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
+  #dmChip { display: none; align-items: center; gap: 8px; margin: 0 14px; padding: 6px 12px; border-radius: 10px 10px 0 0; background: #f5c54222; color: #f5c542; font-size: 13px; font-weight: 600; }
+  #dmChip.show { display: flex; }
+  #dmChip span { flex: 1; }
+  .msg.dm .bubble { background: #f5c5421f; border: 1px solid #f5c54255; }
+  .msg.dm .meta b { color: #f5c542; }
+  .chat-img { display: block; max-width: min(320px, 100%); max-height: 300px; border-radius: 10px; margin-top: 4px; cursor: zoom-in; }
+  .icon-btn { width: 42px; height: 46px; border-radius: 12px; font-size: 20px; flex: none; color: var(--dim); }
+  .icon-btn:hover { background: var(--card); }
+  #emojiPanel { display: none; position: absolute; bottom: 70px; left: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px; grid-template-columns: repeat(8, 38px); gap: 2px; box-shadow: 0 10px 40px #000a; z-index: 5; }
+  #emojiPanel.show { display: grid; }
+  #emojiPanel button { height: 38px; font-size: 22px; border-radius: 8px; }
+  #emojiPanel button:hover { background: var(--card2); }
+  #main { position: relative; }
+  #main.drag::after { content: "📷 Resmi buraya bırak"; position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 16px; background: #7c5cff22; display: grid; place-items: center; font-size: 18px; font-weight: 700; z-index: 6; }
+  #lightbox { position: fixed; inset: 0; background: #000e; display: none; place-items: center; z-index: 30; cursor: zoom-out; padding: 16px; }
+  #lightbox.show { display: grid; }
+  #lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+  #toast { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); background: var(--accent); color: #fff; padding: 12px 20px; border-radius: 14px; font-weight: 700; box-shadow: 0 10px 30px #0008; transition: transform .25s; z-index: 40; max-width: 90vw; }
+  #toast.show { transform: translate(-50%, 0); }
+  .shake { animation: shake .5s; }
+  @keyframes shake { 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
+  .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-sec { flex: 1; padding: 10px; border-radius: 10px; background: var(--card2); font-weight: 600; font-size: 14px; }
+  .btn-sec.on { background: var(--green); color: #052; }
+  #pwInput { margin-top: 10px; display: none; }
+
   /* Yazıyor göstergesi ve linkler */
   #typingLine { height: 18px; padding: 0 20px; font-size: 12px; color: var(--dim); font-style: italic; }
   .bubble a { color: inherit; text-decoration: underline; }
 
   /* Ayarlar penceresi */
-  #settings { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
-  #settings.show { display: flex; }
+  #settings, .modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  #settings.show, .modal.show { display: flex; }
   .sheet { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 20px 60px #000a; }
   .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .sheet-head h3 { margin: 0; font-size: 18px; }
@@ -150,7 +193,9 @@
 
   /* ---------- Mobil ---------- */
   @media (max-width: 760px) {
-    #app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
+    #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
+    #chatInput { width: 0; }
+    .icon-btn { width: 36px; }
     #side, #main { display: contents; }
     .top.side-top { grid-row: 1; }
     .top.main-top { display: none; }
@@ -162,6 +207,10 @@
     #channels, #messages { grid-row: 3; min-height: 0; }
     #chatform { grid-row: 4; }
     #typingLine { display: none; }
+    #emojiPanel { grid-template-columns: repeat(8, 1fr); left: 10px; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+    #dmChip { grid-row: 4; margin: 0; border-radius: 0; }
+    body.tab-chat #dmChip.show ~ #chatform { grid-row: 5; }
+    body.tab-channels #dmChip { display: none; }
     #shareBtn { display: none; }
     #stage { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; }
     #stage.show { display: flex; }
@@ -188,6 +237,7 @@
     <h1>Sesli Sohbet</h1>
     <p>Arkadaşlarınla anında konuş</p>
     <input id="nameInput" class="field" type="text" placeholder="Takma adın" maxlength="24" autocomplete="nickname">
+    <input id="pwInput" class="field" type="password" placeholder="Sunucu şifresi" autocomplete="current-password">
     <button class="btn-primary" id="connectBtn">Bağlan</button>
     <div class="err" id="loginErr"></div>
   </div>
@@ -228,7 +278,12 @@
     </div>
     <div id="messages"><div class="empty"><div>💬</div>Bir kanala katıl ve yazışmaya başla</div></div>
     <div id="typingLine"></div>
+    <div id="dmChip"><span></span><button id="dmClose" aria-label="Özel mesajı kapat">✕</button></div>
+    <div id="emojiPanel"></div>
     <form id="chatform">
+      <button type="button" class="icon-btn" id="attachBtn" title="Resim gönder">📎</button>
+      <button type="button" class="icon-btn" id="emojiBtn" title="Emoji">😊</button>
+      <input type="file" id="fileInput" accept="image/*" hidden>
       <input type="text" id="chatInput" placeholder="Mesaj yaz..." autocomplete="off" enterkeyhint="send">
       <button class="send" aria-label="Gönder">➤</button>
     </form>
@@ -245,9 +300,16 @@
     <div class="meter"><div id="meterFill"></div><div id="meterMark"></div></div>
     <input type="range" id="thRange" min="0" max="0.15" step="0.005">
     <p class="hint">Konuşurken çubuk yeşile dönmeli, sustuğunda çizginin solunda kalmalı. Çizginin solundaki sesler gönderilmez.</p>
+    <div class="btn-row"><button class="btn-sec" id="micTest">🎧 Sesimi dinle (test)</button></div>
+    <p class="hint">Testi kulaklıkla yap, hoparlörde yankı yapar.</p>
     <p class="hint tip">🎧 Oyun sesinin gitmemesi için en etkili çözüm <b>kulaklık</b> kullanmak.</p>
+    <p class="hint">⌨️ Kısayollar (bilgisayarda): <b>M</b> mikrofon · <b>D</b> hoparlör · <b>V</b> bas-konuş</p>
   </div>
 </div>
+
+<div id="userMenu" class="modal"><div class="sheet" id="userMenuBody"></div></div>
+<div id="lightbox"><img alt=""></div>
+<div id="toast"></div>
 
 <div id="audios" hidden></div>
 
@@ -255,7 +317,14 @@
 let ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 const $ = (id) => document.getElementById(id);
 
-let myId = null, myName = "", myChannel = null;
+let myId = null, myToken = "", myName = "", myChannel = null, started = false, es = null;
+let dmTarget = null;               // { id, name }
+const store = {                    // tarayıcıda hatırlanan tercihler
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem("ss-" + k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem("ss-" + k, JSON.stringify(v)); } catch {} },
+};
+const volByName = store.get("vols", {});      // isim -> 0..1
+const mutedNames = new Set(store.get("muted", []));
 let localStream = null, rawStream = null, audioCtx = null; // rawStream: ölçüm, localStream: gönderilen kopya
 let micId = localStorage.getItem("ss-mic") || "";
 let threshold = +(localStorage.getItem("ss-th") ?? 0.02);
@@ -306,13 +375,23 @@ const analysers = new Map(); // id -> AnalyserNode
 const volumes = new Map();   // id -> 0..1
 
 function post(msg) {
-  return fetch("/send", { method: "POST", body: JSON.stringify({ id: myId, ...msg }) });
+  return fetch("/send", { method: "POST", body: JSON.stringify({ id: myId, token: myToken, ...msg }) });
+}
+const nameOf = (id) => state.users.find((u) => u.id === id)?.name || "";
+function applyPeerAudio(id) {
+  const p = peers.get(id); if (!p) return;
+  const n = nameOf(id);
+  p.audio.volume = volByName[n] ?? 1;
+  p.audio.muted = deaf || mutedNames.has(n);
 }
 
 // ---------- Giriş ----------
 $("nameInput").value = localStorage.getItem("ss-name") || "";
 $("nameInput").addEventListener("keydown", (e) => e.key === "Enter" && connect());
 $("connectBtn").onclick = connect;
+$("pwInput").value = store.get("pw", "");
+$("pwInput").addEventListener("keydown", (e) => e.key === "Enter" && connect());
+fetch("/info").then((r) => r.json()).then((i) => { if (i.needsPassword) $("pwInput").style.display = "block"; }).catch(() => {});
 
 async function connect() {
   myName = $("nameInput").value.trim();
@@ -322,9 +401,9 @@ async function connect() {
     return;
   }
   $("connectBtn").textContent = "Bağlanıyor...";
+  $("loginErr").textContent = "";
   try {
-    await setupAudio();
-    await openMic(micId);
+    if (!audioCtx) { await setupAudio(); await openMic(micId); }
   } catch (e) {
     $("connectBtn").textContent = "Bağlan";
     $("loginErr").textContent = "Mikrofon açılamadı. Tarayıcıda mikrofon iznini ver ve tekrar dene.";
@@ -334,12 +413,16 @@ async function connect() {
   localStorage.setItem("ss-name", myName);
   applyMic();
 
-  const es = new EventSource("/events?name=" + encodeURIComponent(myName));
+  store.set("pw", $("pwInput").value);
+  es?.close();
+  es = new EventSource("/events?name=" + encodeURIComponent(myName) + "&pw=" + encodeURIComponent($("pwInput").value));
   es.onmessage = (e) => onServer(JSON.parse(e.data));
-  es.onerror = () => sys("Bağlantı koptu, yeniden bağlanılıyor...");
+  es.onerror = () => myId && sys("Bağlantı koptu, yeniden bağlanılıyor...");
 
   $("login").style.display = "none";
   $("app").style.display = "grid";
+  if (started) return;
+  started = true;
   requestAnimationFrame(speakingLoop);
   // Sunucunun uykuya geçmemesi için dakikada bir sinyal
   setInterval(() => myId && post({ type: "ping" }), 60000);
@@ -348,29 +431,51 @@ async function connect() {
 // ---------- Sunucu olayları ----------
 async function onServer(m) {
   switch (m.type) {
+    case "auth-fail":
+      es.close();
+      $("app").style.display = "none";
+      $("login").style.display = "grid";
+      $("connectBtn").textContent = "Bağlan";
+      $("pwInput").style.display = "block";
+      $("loginErr").textContent = "Şifre yanlış.";
+      break;
+    case "dm":
+      addMsg(m.from, m.text, m.time, m.fromId === myId, null, m);
+      if (m.fromId !== myId) notifyIncoming(true);
+      break;
+    case "poke":
+      sys("👉 " + m.from + " seni dürttü!");
+      toast("👉 " + m.from + " seni dürttü!");
+      if (!deaf) { beep(988, 1319); setTimeout(() => beep(988, 1319), 280); }
+      navigator.vibrate?.([120, 80, 120]);
+      $("app").classList.remove("shake"); void $("app").offsetWidth; $("app").classList.add("shake");
+      if (document.hidden) { titleUnread++; document.title = `(${titleUnread}) 👉 Dürtüldün!`; }
+      break;
     case "welcome":
       closeAllPeers();
-      myId = m.id;
+      myId = m.id; myToken = m.token;
       analysers.set(myId, null);
-      if (myChannel) { const ch = myChannel; myChannel = null; post({ type: "join", channel: ch }); }
-      else post({ type: "join", channel: "Genel" });
+      { const ch = myChannel || store.get("channel", "Genel"); myChannel = null; post({ type: "join", channel: ch }); }
       sendStatus();
       break;
     case "state":
       playJoinLeaveSound(state, m);
+      if (dmTarget && !m.users.some((u) => u.id === dmTarget.id)) setDm(null);
       for (const u of m.users) {
         const before = state.users.find((x) => x.id === u.id);
         if (u.sharing && !before?.sharing && u.channel === myChannel && u.id !== myId) sys(u.name + " ekran paylaşmaya başladı. İzlemek için adının yanındaki 📺'a tıkla");
       }
       state = m;
       render();
+      for (const id of peers.keys()) applyPeerAudio(id);
       break;
     case "joined":
       closeAllPeers();
       myChannel = m.channel;
+      store.set("channel", m.channel);
       stopShare(); stopWatching();
       $("messages").innerHTML = "";
-      for (const h of m.history || []) addMsg(h.from, h.text, h.time, h.fromId === myId);
+      for (const h of m.history || []) addMsg(h.from, h.text, h.time, h.fromId === myId, h.image);
       sys(m.channel + " kanalına katıldın");
       for (const id of m.members) createPeer(id, true);
       render();
@@ -389,14 +494,8 @@ async function onServer(m) {
       break;
     case "chat":
       typers.delete(m.fromId); renderTyping();
-      addMsg(m.from, m.text, m.time, m.fromId === myId);
-      if (m.fromId !== myId && document.hidden) {
-        titleUnread++; document.title = `(${titleUnread}) Sesli Sohbet`;
-        if (!deaf) beep(880, 1175);
-      }
-      if (document.body.classList.contains("tab-channels") && m.fromId !== myId) {
-        unread++; $("badge").textContent = unread; $("badge").classList.add("show");
-      }
+      addMsg(m.from, m.text, m.time, m.fromId === myId, m.image);
+      if (m.fromId !== myId) notifyIncoming(false);
       break;
   }
 }
@@ -407,11 +506,10 @@ function createPeer(id, initiator) {
   const audio = document.createElement("audio");
   audio.autoplay = true;
   audio.playsInline = true;
-  audio.muted = deaf;
-  audio.volume = volumes.get(id) ?? 1;
   $("audios").appendChild(audio);
   const peer = { pc, audio, pending: [] };
   peers.set(id, peer);
+  applyPeerAudio(id);
 
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
   pc.onicecandidate = (e) => e.candidate && post({ type: "signal", to: id, data: { candidate: e.candidate } });
@@ -659,7 +757,7 @@ function updateButtons() {
 $("muteBtn").onclick = () => { muted = !muted; applyMic(); updateButtons(); sendStatus(); };
 $("deafBtn").onclick = () => {
   deaf = !deaf;
-  for (const p of peers.values()) p.audio.muted = deaf;
+  for (const id of peers.keys()) applyPeerAudio(id);
   applyMic(); updateButtons(); sendStatus();
 };
 $("pttToggle").onclick = () => { ptt = !ptt; pttHeld = false; applyMic(); updateButtons(); };
@@ -743,9 +841,12 @@ function render() {
     list.className = "ch-users";
     for (const u of users) {
       const el = document.createElement("div");
-      el.className = "user";
+      el.className = "user" + (u.id !== myId ? " other" : "");
       el.dataset.id = u.id;
-      const icons = (u.muted ? "🔇" : "") + (u.deaf ? "🔕" : "") + (u.sharing && u.id === myId ? "🖥️" : "");
+      if (u.id !== myId) el.onclick = (e) => !e.target.closest(".watch") && openUserMenu(u.id);
+      const icons = (u.muted ? "🔇" : "") + (u.deaf ? "🔕" : "") + (u.sharing && u.id === myId ? "🖥️" : "") +
+        (u.id !== myId && mutedNames.has(u.name) ? "🙉" : "") +
+        (u.id !== myId && (volByName[u.name] ?? 1) < 1 && !mutedNames.has(u.name) ? `<small style="color:var(--dim)">${Math.round((volByName[u.name]) * 100)}%</small>` : "");
       el.innerHTML = avatar(u.name) +
         `<span class="u-name">${esc(u.name)}${u.id === myId ? "<small>(sen)</small>" : ""}</span>` +
         `<span class="u-icons">${icons}</span>` +
@@ -757,14 +858,6 @@ function render() {
         w.textContent = live ? "İzleniyor" : "📺 İzle";
         w.onclick = () => (live ? showStage(true) : startWatching(u.id));
         el.appendChild(w);
-      }
-      if (u.id !== myId && mine) {
-        const s = document.createElement("input");
-        s.type = "range"; s.min = 0; s.max = 1; s.step = 0.05; s.className = "vol";
-        s.value = volumes.get(u.id) ?? 1;
-        s.title = "Ses seviyesi";
-        s.oninput = () => { volumes.set(u.id, +s.value); const p = peers.get(u.id); if (p) p.audio.volume = +s.value; };
-        el.appendChild(s);
       }
       list.appendChild(el);
     }
@@ -797,12 +890,14 @@ function sys(text) {
   d.className = "sys"; d.textContent = text;
   $("messages").appendChild(d); scrollChat();
 }
-function addMsg(from, text, time, own) {
+function addMsg(from, text, time, own, image, dm) {
   $("messages").querySelector(".empty")?.remove();
   const d = document.createElement("div");
-  d.className = "msg" + (own ? " own" : "");
+  d.className = "msg" + (own ? " own" : "") + (dm ? " dm" : "");
   const t = new Date(time).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-  d.innerHTML = avatar(from) + `<div class="bubble"><div class="meta"><b>${esc(from)}</b>${t}</div></div>`;
+  const who = dm ? `🔒 ${esc(own ? "Sen → " + dm.toName : from + " → sen")}` : esc(from);
+  d.innerHTML = avatar(from) + `<div class="bubble"><div class="meta"><b>${who}</b>${t}</div></div>`;
+  if (dm && !own) d.querySelector(".bubble").ondblclick = () => setDm({ id: dm.fromId, name: from });
   const bubble = d.querySelector(".bubble");
   for (const part of text.split(/(https?:\/\/[^\s]+)/g)) {
     if (/^https?:\/\//.test(part)) {
@@ -811,14 +906,24 @@ function addMsg(from, text, time, own) {
       bubble.appendChild(a);
     } else if (part) bubble.appendChild(document.createTextNode(part));
   }
+  if (image) {
+    const img = document.createElement("img");
+    img.className = "chat-img"; img.src = image; img.alt = "Resim"; img.loading = "lazy";
+    img.onload = scrollChat;
+    img.onclick = () => { $("lightbox").querySelector("img").src = image; $("lightbox").classList.add("show"); };
+    bubble.appendChild(img);
+  }
   $("messages").appendChild(d); scrollChat();
 }
 $("chatform").onsubmit = (e) => {
   e.preventDefault();
   const text = $("chatInput").value.trim();
-  if (!text || !myChannel) return;
-  post({ type: "chat", text });
+  if (!text) return;
+  if (dmTarget) post({ type: "dm", to: dmTarget.id, text });
+  else if (myChannel) post({ type: "chat", text });
+  else return;
   $("chatInput").value = "";
+  $("emojiPanel").classList.remove("show");
 };
 
 // Kanalına biri girince / çıkınca kısa bip
@@ -839,6 +944,147 @@ function beep(f1, f2) {
   o.connect(g).connect(audioCtx.destination);
   o.start(); o.stop(audioCtx.currentTime + 0.25);
 }
+// ---------- Bildirimler ----------
+function notifyIncoming(isDm) {
+  if (document.hidden) {
+    titleUnread++; document.title = `(${titleUnread}) Sesli Sohbet`;
+    if (!deaf) beep(880, 1175);
+  } else if (isDm && !deaf) beep(880, 1175);
+  if (document.body.classList.contains("tab-channels")) {
+    unread++; $("badge").textContent = unread; $("badge").classList.add("show");
+  }
+}
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
+}
+
+// ---------- Kullanıcı menüsü ----------
+function openUserMenu(id) {
+  const u = state.users.find((x) => x.id === id);
+  if (!u) return;
+  const vol = volByName[u.name] ?? 1;
+  const isMuted = mutedNames.has(u.name);
+  const sameCh = u.channel && u.channel === myChannel;
+  const ms = pings.get(id);
+  $("userMenuBody").innerHTML = `
+    <div class="menu-head">${avatar(u.name)}<div style="flex:1"><h3>${esc(u.name)}</h3>
+      <small>${u.channel ? "🔊 " + esc(u.channel) : "Kanalda değil"}${sameCh && ms != null ? " · " + ms + " ms" : ""}</small></div>
+      <button class="icon-btn" id="umClose" aria-label="Kapat">✕</button></div>
+    <div class="vol-row">🔊<input type="range" id="umVol" min="0" max="1" step="0.05" value="${vol}"><span id="umVolTxt">${Math.round(vol * 100)}%</span></div>
+    <div class="menu-btns">
+      <button id="umDm">💬 Özel mesaj gönder</button>
+      <button id="umPoke">👉 Dürt</button>
+      <button id="umMute">${isMuted ? "🔊 Susturmayı kaldır" : "🙉 Sustur (sadece senin için)"}</button>
+      ${u.sharing && sameCh ? `<button id="umWatch">📺 Ekranını izle</button>` : ""}
+      ${!sameCh && u.channel ? `<button id="umJoin">➡️ Yanına git (${esc(u.channel)})</button>` : ""}
+    </div>`;
+  const close = () => $("userMenu").classList.remove("show");
+  $("umClose").onclick = close;
+  $("umVol").oninput = (e) => {
+    volByName[u.name] = +e.target.value; store.set("vols", volByName);
+    $("umVolTxt").textContent = Math.round(e.target.value * 100) + "%";
+    applyPeerAudio(id);
+  };
+  $("umVol").onchange = render;
+  $("umDm").onclick = () => { setDm({ id, name: u.name }); close(); };
+  $("umPoke").onclick = () => { post({ type: "poke", to: id }); toast("👉 " + u.name + " dürtüldü"); close(); };
+  $("umMute").onclick = () => {
+    isMuted ? mutedNames.delete(u.name) : mutedNames.add(u.name);
+    store.set("muted", [...mutedNames]); applyPeerAudio(id); render(); close();
+  };
+  if ($("umWatch")) $("umWatch").onclick = () => { startWatching(id); close(); };
+  if ($("umJoin")) $("umJoin").onclick = () => { post({ type: "join", channel: u.channel }); close(); };
+  $("userMenu").classList.add("show");
+}
+$("userMenu").onclick = (e) => e.target.id === "userMenu" && $("userMenu").classList.remove("show");
+
+// ---------- Özel mesaj ----------
+function setDm(t) {
+  dmTarget = t;
+  $("dmChip").classList.toggle("show", !!t);
+  $("dmChip").querySelector("span").textContent = t ? "🔒 Özel mesaj: " + t.name : "";
+  $("chatInput").placeholder = t ? t.name + " kişisine özel mesaj..." : "Mesaj yaz...";
+  if (t) {
+    document.querySelector('[data-tab="chat"]')?.click();
+    $("chatInput").focus();
+  }
+}
+$("dmClose").onclick = () => setDm(null);
+
+// ---------- Emoji ----------
+const EMOJIS = "😀 😂 🤣 😊 😍 😎 🤔 😅 😭 😡 🥳 😴 👍 👎 👏 🙏 💪 🔥 💯 ❤️ 💀 🤡 👀 🎉 🎮 🔫 💣 🏆 🍕 🍺 ☕ ✅ ❌ ⚡ 💤 🤝 GG EZ".split(" ");
+$("emojiPanel").innerHTML = EMOJIS.map((e) => `<button type="button">${e}</button>`).join("");
+$("emojiPanel").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const i = $("chatInput"), pos = i.selectionStart ?? i.value.length;
+  const add = /^[A-Z]+$/.test(b.textContent) ? b.textContent + " " : b.textContent;
+  i.value = i.value.slice(0, pos) + add + i.value.slice(pos);
+  i.focus(); i.selectionStart = i.selectionEnd = pos + add.length;
+};
+$("emojiBtn").onclick = () => $("emojiPanel").classList.toggle("show");
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#emojiPanel, #emojiBtn")) $("emojiPanel").classList.remove("show");
+});
+
+// ---------- Resim gönderme ----------
+async function compressImage(file) {
+  const readUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+  if (file.type === "image/gif" && file.size < 300000) return readUrl(file); // küçük GIF'ler hareketli kalsın
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  for (const q of [0.82, 0.7, 0.55, 0.4]) {
+    const url = c.toDataURL("image/jpeg", q);
+    if (url.length < 420000) return url;
+  }
+  throw new Error("çok büyük");
+}
+async function sendImage(file) {
+  if (!file?.type.startsWith("image/")) return;
+  if (!myChannel) return toast("Önce bir kanala katıl");
+  try {
+    toast("📷 Resim gönderiliyor...");
+    const image = await compressImage(file);
+    await post({ type: "chat", text: $("chatInput").value.trim(), image });
+    $("chatInput").value = "";
+    $("toast").classList.remove("show");
+  } catch { toast("Resim gönderilemedi"); }
+}
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => { sendImage(e.target.files[0]); e.target.value = ""; };
+document.addEventListener("paste", (e) => {
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+  if (f) { e.preventDefault(); sendImage(f); }
+});
+$("main").addEventListener("dragover", (e) => { e.preventDefault(); $("main").classList.add("drag"); });
+$("main").addEventListener("dragleave", (e) => { if (!$("main").contains(e.relatedTarget)) $("main").classList.remove("drag"); });
+$("main").addEventListener("drop", (e) => { e.preventDefault(); $("main").classList.remove("drag"); sendImage(e.dataTransfer.files[0]); });
+$("lightbox").onclick = () => $("lightbox").classList.remove("show");
+
+// ---------- Mikrofon testi ----------
+let testing = false;
+$("micTest").onclick = () => {
+  testing = !testing;
+  testing ? gateNode.connect(audioCtx.destination) : gateNode.disconnect(audioCtx.destination);
+  $("micTest").classList.toggle("on", testing);
+  $("micTest").textContent = testing ? "⏹️ Testi durdur" : "🎧 Sesimi dinle (test)";
+};
+const stopTest = () => testing && $("micTest").click();
+$("closeSettings").addEventListener("click", stopTest);
+$("settings").addEventListener("click", (e) => e.target.id === "settings" && stopTest());
+
+// ---------- Klavye kısayolları ----------
+addEventListener("keydown", (e) => {
+  if (typing() || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !myId) return;
+  if (e.code === "KeyM") $("muteBtn").click();
+  else if (e.code === "KeyD") $("deafBtn").click();
+  else if (e.code === "Escape") { $("userMenu").classList.remove("show"); $("lightbox").classList.remove("show"); }
+});
+
 updateButtons();
 </script>
 </body>
