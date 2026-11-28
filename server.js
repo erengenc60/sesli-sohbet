@@ -69,7 +69,7 @@ function handleMessage(client, msg) {
       if (!text || !client.channel) return;
       for (const c of clients.values()) {
         if (c.channel === client.channel) {
-          send(c, "chat", { from: client.name, text, time: Date.now() });
+          send(c, "chat", { from: client.name, fromId: client.id, text, time: Date.now() });
         }
       }
       break;
@@ -88,6 +88,26 @@ const certFile = path.join(__dirname, "cert.pem");
 const keyFile = path.join(__dirname, "key.pem");
 const useHttps = fs.existsSync(certFile) && fs.existsSync(keyFile);
 const proto = useHttps ? "https" : "http";
+
+// TURN: Render'da TURN_URL ortam değişkenine Metered'ın verdiği adres yazılır
+const STUN = [{ urls: "stun:stun.l.google.com:19302" }];
+let iceCache = null, iceTime = 0;
+async function getIceServers() {
+  const turnUrl = process.env.TURN_URL;
+  if (!turnUrl) return STUN;
+  if (iceCache && Date.now() - iceTime < 30 * 60 * 1000) return iceCache;
+  try {
+    const r = await fetch(turnUrl, { signal: AbortSignal.timeout(5000) });
+    const list = await r.json();
+    if (!Array.isArray(list)) throw new Error("beklenmeyen yanıt");
+    iceCache = [...STUN, ...list];
+    iceTime = Date.now();
+    return iceCache;
+  } catch (e) {
+    console.log("TURN bilgisi alınamadı:", e.message);
+    return STUN;
+  }
+}
 
 const handler = (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -134,6 +154,14 @@ const handler = (req, res) => {
       } catch {
         res.writeHead(400).end();
       }
+    });
+    return;
+  }
+
+  // ICE sunucuları (TURN anahtarı sunucuda kalır, GitHub'a girmez)
+  if (url.pathname === "/ice") {
+    getIceServers().then((list) => {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(list));
     });
     return;
   }
