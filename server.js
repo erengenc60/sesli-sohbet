@@ -1,4 +1,4 @@
-// Ethemin Annesi - sunucu
+// Bahçebaşı E-spor - sunucu
 // Hiçbir paket gerektirmez. Çalıştırmak için: node server.js
 const http = require("http");
 const fs = require("fs");
@@ -218,7 +218,7 @@ const handler = (req, res) => {
   }
   if (url.pathname === "/manifest.json") {
     res.writeHead(200, { "Content-Type": "application/manifest+json" }).end(JSON.stringify({
-      name: "Ethemin Annesi", short_name: "Ethemin Annesi", start_url: "/", display: "standalone",
+      name: "Bahçebaşı E-spor", short_name: "Bahçebaşı E-spor", start_url: "/", display: "standalone",
       background_color: "#0d0f14", theme_color: "#0d0f14",
       icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }],
     }));
@@ -257,7 +257,7 @@ const server = useHttps
   : http.createServer(handler);
 
 server.listen(PORT, "0.0.0.0", async () => {
-  console.log(`\nEthemin Annesi sunucusu çalışıyor!\n`);
+  console.log(`\nBahçebaşı E-spor sunucusu çalışıyor!\n`);
   console.log(`  Sen:                 ${proto}://localhost:${PORT}`);
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) {

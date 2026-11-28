@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0d0f14">
-<title>Ethemin Annesi</title>
+<title>Bahçebaşı E-spor</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -234,7 +234,7 @@
 <div id="login">
   <div class="login-card">
     <div class="logo">🎧</div>
-    <h1>Ethemin Annesi</h1>
+    <h1>Bahçebaşı E-spor</h1>
     <p>Arkadaşlarınla anında konuş</p>
     <input id="nameInput" class="field" type="text" placeholder="Takma adın" maxlength="24" autocomplete="nickname">
     <input id="pwInput" class="field" type="password" placeholder="Sunucu şifresi" autocomplete="current-password">
@@ -247,7 +247,7 @@
   <aside id="side">
     <div class="top side-top">
       <div class="mini-logo">🎧</div>
-      <h2>Ethemin Annesi</h2>
+      <h2>Bahçebaşı E-spor</h2>
       <span class="online" id="onlineCount">0</span>
     </div>
     <div id="channels"></div>
@@ -695,7 +695,7 @@ function renderTyping() {
 }
 setInterval(renderTyping, 1000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { titleUnread = 0; document.title = "Ethemin Annesi"; }
+  if (!document.hidden) { titleUnread = 0; document.title = "Bahçebaşı E-spor"; }
 });
 
 // ---------- Mikrofon seçimi ----------
@@ -947,7 +947,7 @@ function beep(f1, f2) {
 // ---------- Bildirimler ----------
 function notifyIncoming(isDm) {
   if (document.hidden) {
-    titleUnread++; document.title = `(${titleUnread}) Ethemin Annesi`;
+    titleUnread++; document.title = `(${titleUnread}) Bahçebaşı E-spor`;
     if (!deaf) beep(880, 1175);
   } else if (isDm && !deaf) beep(880, 1175);
   if (document.body.classList.contains("tab-channels")) {
